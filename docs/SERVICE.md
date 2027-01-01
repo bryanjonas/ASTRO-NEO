@@ -67,4 +67,4 @@ Units in `deploy/`.
 - Scout ephemerides are geocentric (obs-code 500); topocentric
   parallax correction pending.
 - MPC observatory code, measured limiting magnitude, and measured
-  horizon mask are open inputs.
+  horizon mask measured 2027-01-01 from backyard panoramas (numeric mask file local to deployment host, imagery not in repo); set horizon_mask_file in local config.

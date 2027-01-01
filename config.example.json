@@ -14,5 +14,6 @@
   "astap_binary": "~/.local/astap/astap_cli",
   "astap_catalog_dir": "~/.local/astap/d05-extract/opt/astap",
   "astap_catalog_name": "d05",
-  "solver_fov_height_deg": 0.624
+  "solver_fov_height_deg": 0.624,
+  "horizon_mask_file": "~/.config/astro-neo/horizon_mask.json"
 }

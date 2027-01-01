@@ -34,6 +34,9 @@ class Config:
     # nebula field (24x60s shift-stack); 18.0 pending dark-field pilot.
     # Config key: mag_limit (alias limiting_mag kept for compatibility).
     limiting_mag: float = 18.0
+    # Measured horizon mask (numeric az/alt JSON or CSV; no imagery).
+    # Empty = sector placeholder below. Env: ASTRO_NEO_HORIZON_MASK.
+    horizon_mask_file: str = ""
     # Horizon mask placeholder: min alt by azimuth sector
     horizon_north_deg: float = 25.0   # NW-N-NE (315-45)
     horizon_shoulder_deg: float = 35.0  # E/W shoulders
@@ -76,7 +79,43 @@ class Config:
     def mag_limit(self, value: float) -> None:
         self.limiting_mag = float(value)
 
+    _horizon_mask: list | None = field(default=None, repr=False, compare=False)
+
+    def _load_horizon_mask(self) -> list:
+        if self._horizon_mask is not None:
+            return self._horizon_mask
+        rows = []
+        if self.horizon_mask_file:
+            path = Path(self.horizon_mask_file).expanduser()
+            if path.is_file():
+                if path.suffix.lower() == ".csv":
+                    import csv as _csv
+                    with path.open(newline="") as fh:
+                        for r in _csv.DictReader(fh):
+                            rows.append((float(r["azimuth_deg"]) % 360.0,
+                                         float(r["min_altitude_deg"])))
+                else:
+                    data = json.loads(path.read_text())
+                    entries = data["mask"] if isinstance(data, dict) else data
+                    for r in entries:
+                        rows.append((float(r["azimuth_deg"]) % 360.0,
+                                     float(r["min_altitude_deg"])))
+                rows.sort()
+        self._horizon_mask = rows
+        return rows
+
     def horizon_min_alt(self, az_deg: float) -> float:
+        az_deg %= 360.0
+        mask = self._load_horizon_mask()
+        if mask:
+            # linear interpolation, wrapping at 360
+            for i, (az0, alt0) in enumerate(mask):
+                az1, alt1 = mask[(i + 1) % len(mask)]
+                span = (az1 - az0) % 360.0 or 360.0
+                if (az_deg - az0) % 360.0 <= span:
+                    frac = ((az_deg - az0) % 360.0) / span
+                    return alt0 + frac * (alt1 - alt0)
+            return mask[0][1]
         if az_deg >= 315 or az_deg <= 45:
             return self.horizon_north_deg
         if 45 < az_deg <= 90 or 270 <= az_deg < 315:
@@ -99,6 +138,7 @@ _ENV_MAP = {
     "ASTRO_NEO_ASTAP_CATALOG_DIR": ("astap_catalog_dir", str),
     "ASTRO_NEO_ASTAP_CATALOG": ("astap_catalog_name", str),
     "ASTRO_NEO_EPHEMERIS_CACHE_TTL_H": ("ephemeris_cache_ttl_hours", float),
+    "ASTRO_NEO_HORIZON_MASK": ("horizon_mask_file", str),
 }
 
 
@@ -136,5 +176,7 @@ def public_dict(cfg: Config) -> dict:
         "mcp_pin_configured": bool(cfg.mcp_pin),
         "config_path": cfg.config_path or None,
         "ephemeris_cache_ttl_hours": cfg.ephemeris_cache_ttl_hours,
+        "horizon_mask_file": cfg.horizon_mask_file or None,
+        "horizon_mask_points": len(cfg._load_horizon_mask()),
         "astap_catalog": cfg.astap_catalog_name,
     }

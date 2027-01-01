@@ -222,3 +222,21 @@ def test_centering_loop_converges():
     assert len(result["iterations"]) == 2
     assert len(client.slews) == 1  # one correction slew
     assert result["iterations"][0]["offset_arcsec"]["total"] > 500
+
+
+def test_horizon_mask_file_interpolation():
+    import tempfile, json as _json, os
+    mask = {"mask": [{"azimuth_deg": 0, "min_altitude_deg": 20},
+                     {"azimuth_deg": 90, "min_altitude_deg": 30},
+                     {"azimuth_deg": 180, "min_altitude_deg": 25},
+                     {"azimuth_deg": 270, "min_altitude_deg": 15}]}
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        _json.dump(mask, fh); path = fh.name
+    try:
+        cfg = Config(horizon_mask_file=path)
+        assert cfg.horizon_min_alt(0) == 20
+        assert abs(cfg.horizon_min_alt(45) - 25) < 1e-9
+        assert abs(cfg.horizon_min_alt(315) - 17.5) < 1e-9  # wraps
+        assert Config().horizon_min_alt(0) == 25.0  # placeholder fallback
+    finally:
+        os.unlink(path)
