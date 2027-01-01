@@ -99,8 +99,10 @@ def score(cfg: Config, c: Candidate, now: datetime,
             .replace(tzinfo=timezone.utc)
         epoch_age_h = (now - epoch).total_seconds() / 3600.0
     s_mpc = float(c.mpc_score if c.mpc_score is not None else 50)
+    # Magnitude score: 100 at V<=16, falling to 0 at the measured-basis
+    # limit (default 18.0); targets beyond the limit are NO-GO below.
     s_mag = 30.0 if vmag is None else _clamp(
-        100 - max(0.0, vmag - 17.5) * 100 / max(0.1, cfg.limiting_mag - 17.5))
+        100 - max(0.0, vmag - 16.0) * 100 / max(0.1, cfg.limiting_mag - 16.0))
     s_alt = _clamp(((best[1] if best else alt_now) - 20) * 100 / 55) if usable else 0.0
     unc_ratio = unc_deg / cfg.fov_height_deg if unc_deg is not None else None
     import math as _m
@@ -137,7 +139,8 @@ def score(cfg: Config, c: Candidate, now: datetime,
     reasons, go = [], True
     if vmag is not None and vmag > cfg.limiting_mag:
         go = False
-        reasons.append(f"V {vmag:.1f} beyond provisional limit {cfg.limiting_mag}")
+        reasons.append(f"V {vmag:.1f} beyond mag limit {cfg.limiting_mag} "
+                           "(measured-basis, pending dark-field pilot)")
     if not usable:
         go = False
         reasons.append("never clears horizon mask in darkness tonight")
@@ -222,7 +225,8 @@ def plan(cfg: Config, now: datetime | None = None, feed_text: str | None = None,
         "config": public_dict(cfg),
         "darkness_utc": {"start": astro.iso(dark_start), "end": astro.iso(dark_end)},
         "assumptions": [
-            f"Provisional limiting magnitude {cfg.limiting_mag} (not measured)",
+            f"Mag limit {cfg.limiting_mag}: reduction prototype reached "
+            "G~17-17.5 in nebula field 24x60s; pending dark-field pilot",
             "Horizon mask placeholder: 25 NW-N-NE / 35 E-W / 60 S",
             f"Top {cfg.ephemeris_top_n} candidates Scout-propagated to session time "
             "(geocentric, obs-code 500; topocentric parallax not applied)",

@@ -65,7 +65,7 @@ def darkness_window(now: datetime, lat: float, lon: float) -> tuple[datetime, da
 
 def exposure_recommendation(rate_arcsec_min: float | None, vmag: float | None,
                             image_scale: float = 1.04,
-                            limiting_mag: float = 20.5) -> dict:
+                            limiting_mag: float = 18.0) -> dict:
     """Trailing-limited sub-exposure + frame count guidance.
 
     Cap trail at ~2 px. Bright targets get shorter subs; faint targets

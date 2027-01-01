@@ -37,7 +37,7 @@ SITE_LON = float(os.environ.get("ASTRO_NEO_LON", "-77.13"))
 FOV_WIDTH_DEG = 1.11
 FOV_HEIGHT_DEG = 0.63
 IMAGE_SCALE_ARCSEC_PX = 1.04
-LIMITING_MAG = 20.5  # PROVISIONAL assumption, not measured on this rig yet
+LIMITING_MAG = 18.0  # measured-basis: G~17-17.5 nebula field 24x60s, pending dark-field pilot
 
 
 @dataclass

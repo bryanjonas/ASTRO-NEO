@@ -28,3 +28,15 @@ Old main is backed up on GitHub (backup/main-pre-athene-20270101).
   sized by uncertainty; dithered subs to reject pattern noise.
 - Centroid + residual gate vs predicted position before any report;
   marginal tracklets never submitted (false-tracklet risk).
+
+## Magnitude limit (2027-01-01 revision)
+- Default  lowered 20.5 (placeholder) -> 18.0.
+- Basis: reduction prototype synthetic-injection shift-stack on real
+  IC 405 frames reached limiting magnitude G~17-17.5 in a bright
+  nebula field with 24x60s. A dark field should go deeper, so 18.0
+  is a conservative working limit pending a dark-field pilot night
+  measurement; raise only on measured evidence.
+- Config:  in config.json (alias  still
+  accepted), env  / .
+- Magnitude score rescaled: 100 at V<=16 falling to 0 at the limit;
+  targets beyond the limit are NO-GO.

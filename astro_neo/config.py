@@ -30,7 +30,10 @@ class Config:
     fov_width_deg: float = 1.11
     fov_height_deg: float = 0.63
     image_scale_arcsec_px: float = 1.04
-    limiting_mag: float = 20.5  # provisional, not measured
+    # Measured-basis limit: reduction prototype reached G~17-17.5 in a
+    # nebula field (24x60s shift-stack); 18.0 pending dark-field pilot.
+    # Config key: mag_limit (alias limiting_mag kept for compatibility).
+    limiting_mag: float = 18.0
     # Horizon mask placeholder: min alt by azimuth sector
     horizon_north_deg: float = 25.0   # NW-N-NE (315-45)
     horizon_shoulder_deg: float = 35.0  # E/W shoulders
@@ -65,6 +68,14 @@ class Config:
     config_path: str = ""
     extra: dict = field(default_factory=dict)
 
+    @property
+    def mag_limit(self) -> float:
+        return self.limiting_mag
+
+    @mag_limit.setter
+    def mag_limit(self, value: float) -> None:
+        self.limiting_mag = float(value)
+
     def horizon_min_alt(self, az_deg: float) -> float:
         if az_deg >= 315 or az_deg <= 45:
             return self.horizon_north_deg
@@ -83,6 +94,7 @@ _ENV_MAP = {
     "ASTRO_NEO_DATA_DIR": ("data_dir", str),
     "ASTRO_NEO_STATE_DIR": ("state_dir", str),
     "ASTRO_NEO_LIMITING_MAG": ("limiting_mag", float),
+    "ASTRO_NEO_MAG_LIMIT": ("limiting_mag", float),
     "ASTRO_NEO_ASTAP_BINARY": ("astap_binary", str),
     "ASTRO_NEO_ASTAP_CATALOG_DIR": ("astap_catalog_dir", str),
     "ASTRO_NEO_ASTAP_CATALOG": ("astap_catalog_name", str),
@@ -97,7 +109,9 @@ def load_config(path: str | None = None) -> Config:
         if cand and Path(cand).is_file():
             data = json.loads(Path(cand).read_text())
             for key, value in data.items():
-                if hasattr(cfg, key):
+                if key == "mag_limit":
+                    cfg.limiting_mag = float(value)
+                elif hasattr(cfg, key):
                     setattr(cfg, key, value)
                 else:
                     cfg.extra[key] = value
@@ -117,7 +131,7 @@ def public_dict(cfg: Config) -> dict:
         "focal_length_mm": cfg.focal_length_mm,
         "fov_deg": [cfg.fov_width_deg, cfg.fov_height_deg],
         "image_scale_arcsec_px": cfg.image_scale_arcsec_px,
-        "limiting_mag": cfg.limiting_mag,
+        "limiting_mag": cfg.limiting_mag, "mag_limit": cfg.limiting_mag,
         "capture_dir": cfg.capture_dir,
         "mcp_pin_configured": bool(cfg.mcp_pin),
         "config_path": cfg.config_path or None,

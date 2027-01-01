@@ -10,7 +10,7 @@ from astro_neo.config import Config
 from astro_neo.ephemeris import parse_horizons_table, parse_scout
 from astro_neo.executor import Executor
 
-FEED = """GSRCWB 96 2027 01 01.5 5.85 +57.4 19.3 Updated Jan. 1.5 UT 49 7.22 24.8 0.12
+FEED = """GSRCWB 96 2027 01 01.5 5.85 +57.4 17.9 Updated Jan. 1.5 UT 49 7.22 24.8 0.12
 FAINT1 100 2027 01 01.5 5.0 +40.0 22.5 Added Jan. 1.5 UT 10 0.50 25.0 0.10
 garbage line
 """
