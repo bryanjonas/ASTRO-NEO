@@ -1,0 +1,12 @@
+{
+  "site_lat": 38.68,
+  "site_lon": -77.13,
+  "site_elev_m": 100,
+  "mcp_url": "http://asiair.local:8765/mcp",
+  "mcp_pin": "",
+  "smb_host": "asiair.local",
+  "capture_dir": "MCP-Captures",
+  "data_dir": "/media/bryan/4TB/ASTRO/NEO",
+  "state_dir": "/home/athene/astro-neo/state",
+  "limiting_mag": 20.5
+}

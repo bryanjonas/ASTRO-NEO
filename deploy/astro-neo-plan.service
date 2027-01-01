@@ -1,0 +1,10 @@
+[Unit]
+Description=ASTRO-NEO hourly target plan refresh
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/astro-neo
+ExecStart=%h/astro-neo/.venv/bin/python -m astro_neo plan
+StandardOutput=append:%h/astro-neo/logs/plan.log
+StandardError=append:%h/astro-neo/logs/plan.log

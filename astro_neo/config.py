@@ -1,0 +1,107 @@
+"""Configuration for the ASTRO-NEO threadripper service.
+
+Precedence: environment variables > JSON config file > defaults.
+Secrets (MCP operator PIN) are read ONLY from the local config file
+(mode 600 on the deployment host) or ASTRO_NEO_MCP_PIN env var.
+Never commit a filled-in config; see config.example.json.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_CONFIG_PATHS = [
+    os.environ.get("ASTRO_NEO_CONFIG", ""),
+    str(Path.home() / ".config" / "astro-neo" / "config.json"),
+    str(Path.home() / "astro-neo" / "config.json"),
+]
+
+
+@dataclass
+class Config:
+    # Site: rounded example defaults; set real values in local config/env.
+    site_lat: float = 38.68
+    site_lon: float = -77.13
+    site_elev_m: float = 100.0
+    # Rig (CarbonStar 150 + ASI585MC Pro primary)
+    focal_length_mm: float = 574.0
+    fov_width_deg: float = 1.11
+    fov_height_deg: float = 0.63
+    image_scale_arcsec_px: float = 1.04
+    limiting_mag: float = 20.5  # provisional, not measured
+    # Horizon mask placeholder: min alt by azimuth sector
+    horizon_north_deg: float = 25.0   # NW-N-NE (315-45)
+    horizon_shoulder_deg: float = 35.0  # E/W shoulders
+    horizon_south_deg: float = 60.0
+    # MCP (ASIAir-MCP standalone server on the Mini)
+    mcp_url: str = "http://asiair.local:8765/mcp"
+    mcp_pin: str = ""  # local config only; empty = live motion impossible
+    # Frame ingest
+    smb_host: str = "asiair.local"
+    smb_share: str = "EMMC Images"
+    capture_dir: str = "MCP-Captures"
+    data_dir: str = "/media/bryan/4TB/ASTRO/NEO"
+    state_dir: str = str(Path.home() / "astro-neo" / "state")
+    # Feeds (public, no API keys)
+    neocp_url: str = "https://minorplanetcenter.net/iau/NEO/neocp.txt"
+    scout_url: str = "https://ssd-api.jpl.nasa.gov/scout.api"
+    horizons_url: str = "https://ssd.jpl.nasa.gov/api/horizons.api"
+    ephemeris_top_n: int = 10
+    config_path: str = ""
+    extra: dict = field(default_factory=dict)
+
+    def horizon_min_alt(self, az_deg: float) -> float:
+        if az_deg >= 315 or az_deg <= 45:
+            return self.horizon_north_deg
+        if 45 < az_deg <= 90 or 270 <= az_deg < 315:
+            return self.horizon_shoulder_deg
+        return self.horizon_south_deg
+
+
+_ENV_MAP = {
+    "ASTRO_NEO_LAT": ("site_lat", float),
+    "ASTRO_NEO_LON": ("site_lon", float),
+    "ASTRO_NEO_MCP_URL": ("mcp_url", str),
+    "ASTRO_NEO_MCP_PIN": ("mcp_pin", str),
+    "ASTRO_NEO_SMB_HOST": ("smb_host", str),
+    "ASTRO_NEO_CAPTURE_DIR": ("capture_dir", str),
+    "ASTRO_NEO_DATA_DIR": ("data_dir", str),
+    "ASTRO_NEO_STATE_DIR": ("state_dir", str),
+    "ASTRO_NEO_LIMITING_MAG": ("limiting_mag", float),
+}
+
+
+def load_config(path: str | None = None) -> Config:
+    cfg = Config()
+    candidates = [path] if path else [p for p in DEFAULT_CONFIG_PATHS if p]
+    for cand in candidates:
+        if cand and Path(cand).is_file():
+            data = json.loads(Path(cand).read_text())
+            for key, value in data.items():
+                if hasattr(cfg, key):
+                    setattr(cfg, key, value)
+                else:
+                    cfg.extra[key] = value
+            cfg.config_path = cand
+            break
+    for env, (attr, conv) in _ENV_MAP.items():
+        if os.environ.get(env):
+            setattr(cfg, attr, conv(os.environ[env]))
+    return cfg
+
+
+def public_dict(cfg: Config) -> dict:
+    """Config summary safe to publish in JSON state (no PIN, rounded site)."""
+    return {
+        "site_lat_rounded": round(cfg.site_lat, 2),
+        "site_lon_rounded": round(cfg.site_lon, 2),
+        "focal_length_mm": cfg.focal_length_mm,
+        "fov_deg": [cfg.fov_width_deg, cfg.fov_height_deg],
+        "image_scale_arcsec_px": cfg.image_scale_arcsec_px,
+        "limiting_mag": cfg.limiting_mag,
+        "capture_dir": cfg.capture_dir,
+        "mcp_pin_configured": bool(cfg.mcp_pin),
+        "config_path": cfg.config_path or None,
+    }
