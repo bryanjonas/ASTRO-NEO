@@ -7,14 +7,102 @@ PA is degrees east of north (Scout API v1.3 fields ra/dec/rate/pa/vmag).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
+import threading
+import time
 import statistics
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 from .config import Config
+
+
+class EphemerisCache:
+    """Disk cache for Scout/Horizons results with TTL.
+
+    Scout calls take ~26 s and sometimes time out; the hourly plan
+    refresh re-asks for mostly the same designations and session date.
+    Cache key: source + designation + session date (UTC). Successful
+    results only; errors are never cached. Stats are per-process and
+    reported in plan JSON.
+    """
+
+    def __init__(self, cfg: Config):
+        self.enabled = cfg.ephemeris_cache_enabled
+        self.ttl_s = cfg.ephemeris_cache_ttl_hours * 3600.0
+        base = cfg.ephemeris_cache_dir or os.path.join(
+            cfg.state_dir, "ephemeris-cache")
+        self.dir = os.path.expanduser(base)
+        self.hits = 0
+        self.misses = 0
+        self._lock = threading.Lock()
+
+    def _path(self, source: str, designation: str, when: datetime) -> str:
+        key = f"{source}|{designation}|{when:%Y-%m-%d}"
+        digest = hashlib.sha256(key.encode()).hexdigest()[:24]
+        safe = "".join(c if c.isalnum() else "_" for c in designation)
+        return os.path.join(self.dir, f"{source}-{safe}-{digest}.json")
+
+    def get(self, source: str, designation: str,
+            when: datetime) -> dict | None:
+        if not self.enabled:
+            return None
+        path = self._path(source, designation, when)
+        try:
+            with open(path) as fh:
+                entry = json.load(fh)
+            if time.time() - entry["fetched_unix"] > self.ttl_s:
+                with self._lock:
+                    self.misses += 1
+                return None
+            result = dict(entry["result"])
+            result["cache"] = "hit"
+            result["cache_age_s"] = round(time.time() - entry["fetched_unix"])
+            with self._lock:
+                self.hits += 1
+            return result
+        except (OSError, ValueError, KeyError):
+            with self._lock:
+                self.misses += 1
+            return None
+
+    def put(self, source: str, designation: str, when: datetime,
+            result: dict | None) -> None:
+        if not self.enabled or not result or "error" in result:
+            return
+        try:
+            os.makedirs(self.dir, exist_ok=True)
+            path = self._path(source, designation, when)
+            tmp = path + f".tmp{os.getpid()}"
+            with open(tmp, "w") as fh:
+                json.dump({"fetched_unix": time.time(), "result": result}, fh)
+            os.replace(tmp, path)
+        except OSError:
+            pass  # cache is best-effort; planning must not fail on it
+
+    def stats(self) -> dict:
+        return {"enabled": self.enabled, "ttl_hours": self.ttl_s / 3600.0,
+                "dir": self.dir, "hits": self.hits, "misses": self.misses}
+
+
+_CACHE: EphemerisCache | None = None
+_CACHE_LOCK = threading.Lock()
+
+
+def get_cache(cfg: Config) -> EphemerisCache:
+    global _CACHE
+    with _CACHE_LOCK:
+        if _CACHE is None or _CACHE.dir != EphemerisCache(cfg).dir:
+            _CACHE = EphemerisCache(cfg)
+        return _CACHE
+
+
+def cache_stats(cfg: Config) -> dict:
+    return get_cache(cfg).stats()
 
 
 def _get_json(url: str, timeout: float = 30.0) -> dict:
@@ -60,6 +148,18 @@ def parse_scout(payload: dict, when: datetime) -> dict | None:
 
 
 def scout_ephemeris(cfg: Config, designation: str, when: datetime) -> dict | None:
+    cache = get_cache(cfg)
+    cached = cache.get("scout", designation, when)
+    if cached is not None:
+        return cached
+    result = _scout_ephemeris_live(cfg, designation, when)
+    cache.put("scout", designation, when, result)
+    if result is not None and "error" not in result:
+        result = {**result, "cache": "miss"}
+    return result
+
+
+def _scout_ephemeris_live(cfg: Config, designation: str, when: datetime) -> dict | None:
     start = when.astimezone(timezone.utc)
     stop = start + timedelta(days=1)
     params = {
@@ -119,6 +219,18 @@ def parse_horizons_table(text: str) -> list[dict]:
 
 
 def horizons_ephemeris(cfg: Config, designation: str, when: datetime) -> dict | None:
+    cache = get_cache(cfg)
+    cached = cache.get("horizons", designation, when)
+    if cached is not None:
+        return cached
+    result = _horizons_ephemeris_live(cfg, designation, when)
+    cache.put("horizons", designation, when, result)
+    if result is not None and "error" not in result:
+        result = {**result, "cache": "miss"}
+    return result
+
+
+def _horizons_ephemeris_live(cfg: Config, designation: str, when: datetime) -> dict | None:
     start = when.astimezone(timezone.utc)
     params = {
         "format": "json",

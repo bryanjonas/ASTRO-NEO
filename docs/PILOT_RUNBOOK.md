@@ -24,7 +24,7 @@ Machine for all commands: **threadripper**, user `athene`,
 .venv/bin/python -m astro_neo ingest --list
 .venv/bin/python -m astro_neo ingest <session> --dry-run
 .venv/bin/python -m astro_neo ingest <session>
-.venv/bin/python -m astro_neo reduce   # solver status until ASTAP lands
+.venv/bin/python -m astro_neo reduce   # ASTAP solver status (available: true)
 ```
 
 ## Abort criteria (any one -> emergency stop, tracking off)

@@ -51,7 +51,7 @@ def cmd_status(cfg: Config, args) -> int:
     status = {"schema": "astro-neo/status/v1",
               "generated_utc": datetime.now(timezone.utc)
               .strftime("%Y-%m-%dT%H:%M:%SZ"),
-              "config": public_dict(cfg), "solver": solver_status()}
+              "config": public_dict(cfg), "solver": solver_status(cfg)}
     try:
         status["mcp_health"] = client.health()
         status["mount"] = client.mount_state()
@@ -135,7 +135,7 @@ def cmd_simulate(cfg: Config, args) -> int:
 
 def cmd_reduce(cfg: Config, args) -> int:
     result = {"schema": "astro-neo/reduce/v1", "status": "stub",
-              "solver": solver_status(),
+              "solver": solver_status(cfg),
               "detail": "Reduction (solve/shift-stack/centroid/residuals/ADES) "
                         "lands after pilot frames flow; solver availability "
                         "reported above."}

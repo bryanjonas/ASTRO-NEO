@@ -49,6 +49,19 @@ class Config:
     scout_url: str = "https://ssd-api.jpl.nasa.gov/scout.api"
     horizons_url: str = "https://ssd.jpl.nasa.gov/api/horizons.api"
     ephemeris_top_n: int = 10
+    # Ephemeris disk cache (Scout is ~26 s/call; cache makes hourly
+    # plan refreshes cheap and resilient to API timeouts)
+    ephemeris_cache_enabled: bool = True
+    ephemeris_cache_ttl_hours: float = 6.0
+    ephemeris_cache_dir: str = ""  # empty = <state_dir>/ephemeris-cache
+    # Plate solver (ASTAP CLI + D05 catalog, user-level install)
+    astap_binary: str = "~/.local/astap/astap_cli"
+    astap_catalog_dir: str = "~/.local/astap/d05-extract/opt/astap"
+    astap_catalog_name: str = "d05"
+    solver_fov_height_deg: float = 0.624
+    solver_timeout_s: float = 120.0
+    centering_tolerance_arcsec: float = 30.0
+    centering_max_iterations: int = 3
     config_path: str = ""
     extra: dict = field(default_factory=dict)
 
@@ -70,6 +83,10 @@ _ENV_MAP = {
     "ASTRO_NEO_DATA_DIR": ("data_dir", str),
     "ASTRO_NEO_STATE_DIR": ("state_dir", str),
     "ASTRO_NEO_LIMITING_MAG": ("limiting_mag", float),
+    "ASTRO_NEO_ASTAP_BINARY": ("astap_binary", str),
+    "ASTRO_NEO_ASTAP_CATALOG_DIR": ("astap_catalog_dir", str),
+    "ASTRO_NEO_ASTAP_CATALOG": ("astap_catalog_name", str),
+    "ASTRO_NEO_EPHEMERIS_CACHE_TTL_H": ("ephemeris_cache_ttl_hours", float),
 }
 
 
@@ -104,4 +121,6 @@ def public_dict(cfg: Config) -> dict:
         "capture_dir": cfg.capture_dir,
         "mcp_pin_configured": bool(cfg.mcp_pin),
         "config_path": cfg.config_path or None,
+        "ephemeris_cache_ttl_hours": cfg.ephemeris_cache_ttl_hours,
+        "astap_catalog": cfg.astap_catalog_name,
     }

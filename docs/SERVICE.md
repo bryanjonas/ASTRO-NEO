@@ -28,7 +28,7 @@ astro-neo run --live --approved --target GSRCWB
 astro-neo ingest --list
 astro-neo ingest <session> --dry-run
 astro-neo ingest <session> [--delete-after-verify]
-astro-neo reduce            # stub: solver availability report
+astro-neo reduce            # solver status (ASTAP) + reduction stub
 ```
 
 Live mode requires ALL of: `--live`, `mcp_pin` in local config, and
@@ -50,9 +50,18 @@ Units in `deploy/`.
 
 ## Known stubs / next steps
 
-- Plate solving: ASTAP/solve-field adapter interface present; neither
-  binary+catalog installed yet, so centering is single-slew and
-  `reduce` reports solver status only.
+- Plate solving: ASTAP CLI + D05 catalog wired in `astro_neo/solver.py`
+  (config `astap_binary`/`astap_catalog_dir`/`astap_catalog_name`/
+  `solver_fov_height_deg`, default ~/.local/astap + d05 + 0.624 deg).
+  Proven 2027-01-01 on a real IC 405 frame: ~0.34 s hinted and blind,
+  scale 1.041 arcsec/px, FOV 1.111x0.625 deg, full WCS incl. SIP terms.
+  Executor centering loop (expose -> solve -> offset slew, <30 arcsec,
+  max 3 iterations) uses it when a centering frame provider is wired;
+  without one it reports honestly and does a single slew.
+- Ephemeris cache: Scout/Horizons results cached on disk
+  (`<state_dir>/ephemeris-cache`, TTL `ephemeris_cache_ttl_hours`,
+  default 6 h; errors never cached). Plan JSON reports
+  `ephemeris_cache` hits/misses; Scout is ~26 s/call uncached.
 - Reduction (shift-and-stack, centroid, residuals) and ADES drafting
   land after pilot frames flow.
 - Scout ephemerides are geocentric (obs-code 500); topocentric

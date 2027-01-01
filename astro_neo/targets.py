@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import astro
 from .config import Config, public_dict
-from .ephemeris import scout_ephemeris
+from .ephemeris import cache_stats, scout_ephemeris
 
 # Reuse the v1 parser (scripts/target_selection.py) when available.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
@@ -229,6 +229,7 @@ def plan(cfg: Config, now: datetime | None = None, feed_text: str | None = None,
             "Scout uncertainty = 90th-percentile variant spread vs FOV height",
             "Moon/weather not included; human approval required before live session",
         ],
+        "ephemeris_cache": cache_stats(cfg) if with_ephemeris else None,
         "candidate_count": len(ranked),
         "go_count": sum(1 for r in ranked if r["go"]),
         "targets": ranked,

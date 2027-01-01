@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .config import Config
 from .mcp_client import McpClient, McpError
-from .solver import get_solver
+from .solver import get_solver, offset_arcsec
 
 STATES = ["preflight", "awaiting_approval", "slewing", "centering",
           "sequencing", "watchdog", "restoring", "done", "aborted"]
@@ -25,12 +25,18 @@ STATES = ["preflight", "awaiting_approval", "slewing", "centering",
 
 class Executor:
     def __init__(self, cfg: Config, target: dict, live: bool = False,
-                 approved: bool = False, client: McpClient | None = None):
+                 approved: bool = False, client: McpClient | None = None,
+                 solver=None, frame_provider=None):
         self.cfg = cfg
         self.target = target
         self.live = live
         self.approved = approved
         self.client = client or McpClient(cfg)
+        # solver: plate solver (default ASTAP via get_solver(cfg));
+        # frame_provider: callable() -> local FITS path of a fresh
+        # centering exposure, or None if frame acquisition is not wired.
+        self.solver = solver if solver is not None else get_solver(cfg)
+        self.frame_provider = frame_provider
         self.state = "preflight"
         self.log: list[dict] = []
 
@@ -49,7 +55,7 @@ class Executor:
     def preflight(self) -> dict:
         checks = {"dry_run": not self.live, "pin_configured": bool(self.cfg.mcp_pin),
                   "approved": self._is_approved(),
-                  "solver": get_solver().status()}
+                  "solver": self.solver.status()}
         try:
             checks["mcp_health"] = self.client.health()
             checks["mount"] = self.client.mount_state()
@@ -62,6 +68,51 @@ class Executor:
             checks["mcp_reachable"] = False
             checks["mcp_error"] = str(exc)
         return checks
+
+    def centering_loop(self, ra_h: float, dec_deg: float) -> dict:
+        """Plate-solve centering: expose -> solve -> offset slew, repeat
+        until offset < tolerance or max iterations. Live hardware is
+        commanded only through self.client.slew; frame acquisition is
+        via self.frame_provider (None = not wired, reported honestly).
+        """
+        result = {"solver": self.solver.status(), "iterations": [],
+                  "centered": False}
+        if not self.solver.available():
+            result["detail"] = "solver unavailable; single slew only"
+            return result
+        if self.frame_provider is None:
+            result["detail"] = ("solver available but no centering frame "
+                                "provider wired; single slew only")
+            return result
+        hint_ra, hint_dec = ra_h, dec_deg
+        for i in range(1, self.cfg.centering_max_iterations + 1):
+            frame = self.frame_provider()
+            solved = self.solver.solve(frame, hint_ra, hint_dec)
+            entry = {"iteration": i, "frame": str(frame),
+                     "solve": solved.to_dict()}
+            result["iterations"].append(entry)
+            if not solved.ok:
+                result["detail"] = f"solve failed: {solved.detail}"
+                return result
+            dra, ddec, total = offset_arcsec(
+                solved.ra_hours, solved.dec_deg, ra_h, dec_deg)
+            entry["offset_arcsec"] = {"dra": round(dra, 1),
+                                      "ddec": round(ddec, 1),
+                                      "total": round(total, 1)}
+            if total < self.cfg.centering_tolerance_arcsec:
+                result["centered"] = True
+                result["detail"] = (f"centered: offset {total:.1f} arcsec "
+                                    f"< {self.cfg.centering_tolerance_arcsec:g}")
+                return result
+            # Correction slew: shift pointing by solved->target offset.
+            corr_ra = ra_h + (ra_h - solved.ra_hours)
+            corr_dec = dec_deg + (dec_deg - solved.dec_deg)
+            entry["correction_slew"] = {"ra_hours": corr_ra,
+                                        "dec_deg": corr_dec}
+            self.client.slew(corr_ra, corr_dec)
+            hint_ra, hint_dec = ra_h, dec_deg
+        result["detail"] = "max centering iterations reached"
+        return result
 
     def run(self) -> dict:
         checks = self.preflight()
@@ -102,9 +153,8 @@ class Executor:
         try:
             self._transition("slewing", plan_steps[0])
             self.client.slew(ra, dec)
-            self._transition("centering",
-                             "solver stub: single slew, no correction loop "
-                             "until ASTAP installed")
+            centering = self.centering_loop(ra, dec)
+            self._transition("centering", centering["detail"])
             self._transition("sequencing", plan_steps[2])
             seq = self.client.start_sequence(
                 count=int(exposure.get("frame_count", 30)),
@@ -121,7 +171,8 @@ class Executor:
             self.client.set_tracking(False)
             self._transition("done", f"sequence state={state}")
             return {"mode": "live", "target": self.target.get("designation"),
-                    "checks": checks, "sequence": status, "log": self.log}
+                    "checks": checks, "centering": centering,
+                    "sequence": status, "log": self.log}
         except Exception as exc:
             self._transition("aborted", str(exc))
             try:
